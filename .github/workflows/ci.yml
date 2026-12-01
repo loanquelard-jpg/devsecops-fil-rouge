@@ -81,3 +81,61 @@ jobs:
           docker run --rm -v "$PWD:/src"
           aquasec/trivy:0.76.2@DIGEST_TRIVY
           fs --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 /src/app
+
+  image:
+    # Uniquement sur main, et seulement si tous les contrôles précédents sont verts.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [tests, secrets, sast, sca]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # pousser sur GHCR
+      id-token: write # jeton OIDC pour la signature keyless cosign
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Nom de l'image (GHCR exige des minuscules)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/cantine" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: docker build -t "$IMAGE:$GITHUB_SHA" .
+
+      - name: Trivy image (échoue sur une vulnérabilité CRITICAL corrigeable)
+        # Scan AVANT le push : une image critique ne quitte jamais le runner.
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.76.2@DIGEST_TRIVY
+          image --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE:$GITHUB_SHA"
+
+      - name: SBOM CycloneDX
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out"
+          aquasec/trivy:0.76.2@DIGEST_TRIVY
+          image --format cyclonedx --output /out/sbom.cdx.json "$IMAGE:$GITHUB_SHA"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ github.sha }}
+          path: sbom.cdx.json
+
+      - name: Connexion à GHCR et push
+        id: push
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Image publiée : \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      - name: Signature keyless de l'image, par son empreinte
+        env:
+          IMAGE_REF: ${{ steps.push.outputs.ref }}
+        run: cosign sign --yes "$IMAGE_REF"

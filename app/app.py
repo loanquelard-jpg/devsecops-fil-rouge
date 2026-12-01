@@ -9,7 +9,8 @@ app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
 
 PAYMENT_API_KEY = os.environ.get("PAYMENT_API_KEY")
 
-DB = "cantine.db"
+# Chemin de la base configurable : dans l'image, /data est le seul dossier inscriptible.
+DB = os.environ.get("CANTINE_DB", "cantine.db")
 
 
 def init_db():

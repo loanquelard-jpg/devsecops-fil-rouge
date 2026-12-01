@@ -1,6 +1,26 @@
-FROM python:3.12
-ADD . /app
+# Étape 1 : installation des dépendances dans un environnement virtuel isolé.
+FROM python:3.12-slim@DIGEST_PYTHON AS deps
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+COPY app/requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venv \
+ && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+# Étape 2 : image finale minimale, sans outil de build, sans secret, sans root.
+FROM python:3.12-slim@DIGEST_PYTHON
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    CANTINE_DB=/data/cantine.db
+RUN useradd --uid 10001 --no-log-init --no-create-home --shell /usr/sbin/nologin cantine \
+ && mkdir /data \
+ && chown 10001:10001 /data
+COPY --from=deps /opt/venv /opt/venv
+COPY app/app.py /app/app.py
 WORKDIR /app
-RUN pip install -r app/requirements.txt
+USER 10001
 EXPOSE 5000
-CMD python app/app.py
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
+# Les secrets (SECRET_KEY, PAYMENT_API_KEY) sont fournis au lancement, jamais dans l'image.
+CMD ["python", "app.py"]
