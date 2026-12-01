@@ -1,0 +1,6 @@
+# Exceptions Trivy acceptées, chacune justifiée et datée (exp: = date de revue obligatoire).
+
+# AWS-0104 (aws-ec2-no-public-egress-sgr) : sortie HTTPS (443 uniquement) vers Internet,
+# nécessaire pour GHCR, SSM, Secrets Manager et S3. Correction prévue : VPC endpoints + proxy sortant.
+AWS-0104 exp:2027-03-01
+AVD-AWS-0104 exp:2027-03-01

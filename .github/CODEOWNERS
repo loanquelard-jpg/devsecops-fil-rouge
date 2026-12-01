@@ -1,0 +1,8 @@
+# Toute modification passe par la revue d'un propriétaire (règle de protection de main : "Require review from Code Owners").
+# Ajoutez les comptes de vos coéquipiers (collaborateurs du fork avec droit d'écriture), séparés par des espaces.
+*                   @loanquelard-jpg
+# Les fichiers qui décident de ce qui s'exécute et de ce qui est déployé : revue obligatoire, même pour un petit changement.
+/.github/           @loanquelard-jpg
+/Dockerfile         @loanquelard-jpg
+/infra/             @loanquelard-jpg
+/k8s/               @loanquelard-jpg

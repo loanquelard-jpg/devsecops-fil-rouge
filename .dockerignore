@@ -1,0 +1,5 @@
+# Liste blanche : tout est exclu, sauf ce dont l'image a besoin.
+# (.git, .env, tests, infra, k8s, rapports, corrections… ne peuvent pas entrer par accident)
+*
+!app/app.py
+!app/requirements.txt

@@ -1,8 +1,20 @@
+# Cantine : déploiement Kubernetes corrigé (atelier, partie défense). Conforme au niveau "restricted"
+# des Pod Security Standards. Le Secret cantine-secrets se crée à part (jamais dans Git) :
+#   kubectl create secret generic cantine-secrets -n cantine --from-literal=PAYMENT_API_KEY=...
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cantine
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: cantine
-  namespace: default
+  namespace: cantine
+  annotations:
+    checkov.io/skip1: CKV_K8S_35=L'application lit sa clé dans l'environnement ; le Secret reste référencé (jamais en clair). Passage en fichier monté à planifier. Revue le 2027-03-01.
 spec:
   replicas: 1
   selector:
@@ -13,9 +25,19 @@ spec:
       labels:
         app: cantine
     spec:
+      automountServiceAccountToken: false # l'application n'appelle pas l'API Kubernetes
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: cantine
-          image: docker.io/moncompte/cantine:latest
+          # Image signée au TP 5, référencée par empreinte (remplacer par celle publiée par votre pipeline).
+          image: ghcr.io/loanquelard-jpg/cantine@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: Always
           ports:
             - containerPort: 5000
           env:
@@ -24,14 +46,64 @@ spec:
                 secretKeyRef:
                   name: cantine-secrets
                   key: PAYMENT_API_KEY
+            - name: CANTINE_DB
+              value: /data/cantine.db
           securityContext:
-            privileged: true
-            runAsUser: 0
-            allowPrivilegeEscalation: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 20
           volumeMounts:
-            - name: hote
-              mountPath: /hote
+            - name: data # seul dossier inscriptible : la base SQLite
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
       volumes:
-        - name: hote
-          hostPath:
-            path: /
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+---
+# Seul le port de l'API entre ; rien ne sort (l'application n'a besoin d'aucun appel réseau).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cantine
+  namespace: cantine
+spec:
+  podSelector:
+    matchLabels:
+      app: cantine
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 5000
+  egress: []
