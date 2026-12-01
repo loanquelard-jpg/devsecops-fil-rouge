@@ -36,7 +36,7 @@ spec:
       containers:
         - name: cantine
           # Image signée au TP 5, référencée par empreinte (remplacer par celle publiée par votre pipeline).
-          image: ghcr.io/loanquelard-jpg/cantine@sha256:1c087bc242bcf4224f8ec673d282ba64c2e60f7accf3a6052e506091bdb8dabe
+          image: ghcr.io/loanquelard-jpg/cantine@sha256:d0701249da59b8bd5e783b2957ecea21a23272cb461c25bfcf57acdec61b7a5b
           imagePullPolicy: Always
           ports:
             - containerPort: 5000
