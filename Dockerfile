@@ -1,5 +1,5 @@
 # Étape 1 : installation des dépendances dans un environnement virtuel isolé.
-FROM python:3.12-slim@DIGEST_PYTHON AS deps
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS deps
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY app/requirements.txt /tmp/requirements.txt
@@ -7,7 +7,7 @@ RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
 # Étape 2 : image finale minimale, sans outil de build, sans secret, sans root.
-FROM python:3.12-slim@DIGEST_PYTHON
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
