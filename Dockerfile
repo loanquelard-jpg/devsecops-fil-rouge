@@ -1,4 +1,4 @@
-FROM python:3.8
+FROM python:3.12
 ADD . /app
 WORKDIR /app
 RUN pip install -r app/requirements.txt
