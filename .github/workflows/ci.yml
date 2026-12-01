@@ -122,37 +122,53 @@ jobs:
       - name: Nom de l'image (GHCR exige des minuscules)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/cantine" >> "$GITHUB_ENV"
 
-      - name: Build
-        run: docker build -t "$IMAGE:$GITHUB_SHA" .
+      # Image multi-architecture : amd64 (serveurs, runners) et arm64 (Mac Apple Silicon, Graviton).
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
 
-      - name: Trivy image (échoue sur une vulnérabilité CRITICAL corrigeable)
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build de chaque architecture (chargée localement pour le scan)
+        run: |
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" --load -t "$IMAGE:$GITHUB_SHA-$arch" .
+          done
+
+      - name: Trivy image (échoue sur une vulnérabilité CRITICAL corrigeable, chaque architecture)
         # Scan AVANT le push : une image critique ne quitte jamais le runner.
-        run: >-
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
-          aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
-          image --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE:$GITHUB_SHA"
+        run: |
+          for arch in amd64 arm64; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+              image --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE:$GITHUB_SHA-$arch"
+          done
 
       - name: SBOM CycloneDX
-        run: >-
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out"
-          aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
-          image --format cyclonedx --output /out/sbom.cdx.json "$IMAGE:$GITHUB_SHA"
+        run: |
+          for arch in amd64 arm64; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" \
+              aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+              image --format cyclonedx --output "/out/sbom-$arch.cdx.json" "$IMAGE:$GITHUB_SHA-$arch"
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-${{ github.sha }}
-          path: sbom.cdx.json
+          path: sbom-*.cdx.json
 
-      - name: Connexion à GHCR et push
+      - name: Connexion à GHCR et push de l'index multi-architecture
         id: push
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$GITHUB_SHA"
-          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "Image publiée : \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+          # Les couches sont reprises du cache des builds scannés ci-dessus.
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            -t "$IMAGE:$GITHUB_SHA" --metadata-file meta.json .
+          digest=$(python3 -c "import json; print(json.load(open('meta.json'))['containerimage.digest'])")
+          echo "ref=$IMAGE@$digest" >> "$GITHUB_OUTPUT"
+          echo "Image publiée : \`$IMAGE@$digest\`" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
