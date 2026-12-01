@@ -1,6 +1,6 @@
 # Modèle de politique Kyverno du TP 6 (Kyverno 1.20, chart Helm 3.10.0).
 # Dans le namespace cantine, n'accepte que des images signées par VOTRE workflow (signature keyless du TP 5).
-# Remplacez <votre-compte> par votre compte GitHub, en respectant ses majuscules.
+# Remplacez loanquelard-jpg par votre compte GitHub, en respectant ses majuscules.
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata:
@@ -26,7 +26,7 @@ spec:
       cosign:
         keyless:
           identities:
-            - subject: "https://github.com/<votre-compte>/devsecops-fil-rouge/.github/workflows/ci.yml@refs/heads/main"
+            - subject: "https://github.com/loanquelard-jpg/devsecops-fil-rouge/.github/workflows/ci.yml@refs/heads/main"
               issuer: "https://token.actions.githubusercontent.com"
         ctlog:
           url: https://rekor.sigstore.dev

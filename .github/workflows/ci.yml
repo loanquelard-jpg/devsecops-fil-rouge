@@ -82,10 +82,33 @@ jobs:
           aquasec/trivy:0.76.2@DIGEST_TRIVY
           fs --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 /src/app
 
+  iac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkov (Terraform et Kubernetes)
+        # Exceptions documentées dans le code : #checkov:skip (Terraform), annotation checkov.io/skipN (K8s).
+        run: >-
+          docker run --rm -v "$PWD:/src"
+          bridgecrew/checkov:3.4.5@DIGEST_CHECKOV
+          -d /src/infra -d /src/k8s --compact --quiet
+
+      - name: Trivy config (HIGH/CRITICAL)
+        # --ignorefile explicite : dans le conteneur, Trivy chercherait .trivyignore dans son dossier courant.
+        run: |
+          for dossier in infra k8s; do
+            docker run --rm -v "$PWD:/src" \
+              aquasec/trivy:0.76.2@DIGEST_TRIVY \
+              config --severity HIGH,CRITICAL --exit-code 1 --ignorefile /src/.trivyignore "/src/$dossier"
+          done
+
   image:
     # Uniquement sur main, et seulement si tous les contrôles précédents sont verts.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [tests, secrets, sast, sca]
+    needs: [tests, secrets, sast, sca, iac]
     runs-on: ubuntu-latest
     permissions:
       contents: read
