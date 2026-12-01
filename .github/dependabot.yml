@@ -1,0 +1,15 @@
+# Les actions sont épinglées par SHA : Dependabot propose les mises à jour (SHA + commentaire de version).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /app
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

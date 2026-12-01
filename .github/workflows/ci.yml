@@ -1,42 +1,83 @@
 name: CI
 
+# pull_request : le code d'une PR tourne SANS les secrets du dépôt et avec un jeton en lecture seule.
+# Plus jamais pull_request_target avec le code de la PR.
 on:
-  pull_request_target:
-    types: [opened, synchronize]
+  pull_request:
   push:
     branches: [main]
 
-permissions: write-all
+# Moindre privilège par défaut : lecture seule. Un job qui a besoin de plus le déclare lui-même.
+permissions:
+  contents: read
 
-env:
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+# Aucun secret au niveau global.
 
 jobs:
-  build:
+  tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       - name: Annonce
-        run: echo "Build de la PR ${{ github.event.pull_request.title }}"
-
-      - uses: tj-actions/changed-files@v45
-
-      - name: Installer l'outil de lint
-        run: curl -sSL https://example.com/install-lint.sh | bash
-
-      - name: Debug
+        # Le titre de la PR est contrôlé par l'auteur de la PR : il passe par une variable
+        # d'environnement, jamais par une expression interpolée dans le script.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          env
-          echo "$AWS_SECRET_ACCESS_KEY" | base64 | base64
+          echo "Build de la PR : ${PR_TITLE:-push sur main}"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
 
       - name: Tests
-        run: pip install -r app/requirements.txt && python -m pytest || true
-
-      - name: Build et push
+        # Plus de "|| true" : un test rouge rend le job rouge.
         run: |
-          docker build -t ${{ secrets.DOCKERHUB_USER }}/cantine:latest .
-          echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u ${{ secrets.DOCKERHUB_USER }} --password-stdin
-          docker push ${{ secrets.DOCKERHUB_USER }}/cantine:latest
+          pip install -r app/requirements.txt pytest==9.2.0
+          python -m pytest
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tout l'historique : gitleaks git doit voir chaque commit
+          persist-credentials: false
+
+      - name: gitleaks (historique complet)
+        # .gitleaksignore (à la racine) est lu automatiquement : seuls les secrets nouveaux font échouer le job.
+        run: >-
+          docker run --rm -v "$PWD:/repo"
+          -e GIT_CONFIG_PARAMETERS="'safe.directory=*'"
+          ghcr.io/gitleaks/gitleaks:v8.30.1@DIGEST_GITLEAKS
+          git --redact -v /repo
+
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Semgrep (échoue sur toute règle de gravité ERROR)
+        run: >-
+          docker run --rm -v "$PWD:/src"
+          semgrep/semgrep:1.185.0@DIGEST_SEMGREP
+          semgrep scan --config p/python --config p/flask
+          --severity ERROR --error /src/app
+
+  sca:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Trivy (dépendances CRITICAL/HIGH corrigeables)
+        run: >-
+          docker run --rm -v "$PWD:/src"
+          aquasec/trivy:0.76.2@DIGEST_TRIVY
+          fs --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 /src/app
