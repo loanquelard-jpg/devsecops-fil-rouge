@@ -1,7 +1,5 @@
 provider "aws" {
   region     = "us-east-1"
-  access_key = "CANTINEFAKEACCESSKEY"
-  secret_key = "fake-secret-key-pour-le-tp-cantine"
 }
 
 resource "aws_security_group" "web" {
@@ -67,7 +65,7 @@ resource "aws_instance" "web" {
 
   user_data = <<-EOF
     #!/bin/bash
-    docker run -d -p 5000:5000 -e PAYMENT_API_KEY=pay_7f3c9a1e4b2d8f6a0c5e9b1d3f7a2c4e moncompte/cantine:latest
+    docker run -d -p 5000:5000 -e PAYMENT_API_KEY=$PAYMENT_API_KEY moncompte/cantine:latest
   EOF
 }
 

@@ -1,0 +1,8 @@
+# révoqué le 2026-12-01 (generic-api-key, .env)
+1c6770d37c02ca233c8b7a65b332b5769fa35da6:.env:generic-api-key:2
+# révoqué le 2026-12-01 (generic-api-key, Dockerfile)
+322a1b1c8da6de51dfb7f2a6929ea226f9e6ae5c:Dockerfile:generic-api-key:2
+# révoqué le 2026-12-01 (generic-api-key, app/app.py)
+322a1b1c8da6de51dfb7f2a6929ea226f9e6ae5c:app/app.py:generic-api-key:10
+# révoqué le 2026-12-01 (generic-api-key, infra/main.tf)
+322a1b1c8da6de51dfb7f2a6929ea226f9e6ae5c:infra/main.tf:generic-api-key:70

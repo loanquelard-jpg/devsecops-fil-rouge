@@ -20,7 +20,10 @@ spec:
             - containerPort: 5000
           env:
             - name: PAYMENT_API_KEY
-              value: "pay_7f3c9a1e4b2d8f6a0c5e9b1d3f7a2c4e"
+              valueFrom:
+                secretKeyRef:
+                  name: cantine-secrets
+                  key: PAYMENT_API_KEY
           securityContext:
             privileged: true
             runAsUser: 0
