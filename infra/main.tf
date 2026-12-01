@@ -29,7 +29,7 @@ variable "cidr_acces_app" {
 variable "image" {
   description = "Image signée, référencée par empreinte (ghcr.io/<compte>/cantine@sha256:...)."
   type        = string
-  default     = "ghcr.io/loanquelard-jpg/cantine@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  default     = "ghcr.io/loanquelard-jpg/cantine@sha256:1c087bc242bcf4224f8ec673d282ba64c2e60f7accf3a6052e506091bdb8dabe"
 }
 
 data "aws_caller_identity" "current" {}
