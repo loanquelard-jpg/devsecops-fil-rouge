@@ -1,6 +1,5 @@
 import os
 import sqlite3
-import subprocess
 
 import yaml
 from flask import Flask, jsonify, request
@@ -30,23 +29,25 @@ def health():
 def menus():
     day = request.args.get("day", "lundi")
     conn = sqlite3.connect(DB)
-    rows = conn.execute(f"SELECT name, price FROM menus WHERE day = '{day}'").fetchall()
+    # Requête paramétrée : la valeur de day n'est jamais interprétée comme du SQL.
+    rows = conn.execute("SELECT name, price FROM menus WHERE day = ?", (day,)).fetchall()
+    conn.close()
     return jsonify(rows)
 
 
-@app.route("/ping")
-def ping():
-    host = request.args.get("host", "localhost")
-    result = subprocess.run(f"ping -c 1 {host}", shell=True, capture_output=True, text=True)
-    return result.stdout
+# Route /ping supprimée : une API de menus n'a aucun besoin d'exécuter des commandes système.
 
 
 @app.route("/import", methods=["POST"])
 def import_menus():
-    data = yaml.load(request.data, Loader=yaml.Loader)
+    # safe_load : construit uniquement des types simples (dict, list, str...), jamais d'objets Python.
+    data = yaml.safe_load(request.data)
     return {"imported": len(data)}
 
 
 if __name__ == "__main__":
     init_db()
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    # host 0.0.0.0 obligatoire dans un conteneur pour être joignable via le port publié ;
+    # l'exposition se contrôle au niveau réseau (docker -p, Service K8s), pas dans l'app.
+    # Debug désactivé par défaut, activable en local uniquement avec FLASK_DEBUG=1.
+    app.run(host="0.0.0.0", port=5000, debug=os.environ.get("FLASK_DEBUG") == "1")  # nosemgrep: python.flask.security.audit.app-run-param-config.avoid_app_run_with_bad_host
